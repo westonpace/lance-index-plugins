@@ -185,9 +185,17 @@ Extraction order then follows the dependency graph between indexes. Only
 difference decides how each is handled. `bitmap` borrows two general-purpose
 helpers, `OrderableScalarValue` and `filter_keeps_nothing`, which are not
 btree-specific; lifting them out of `btree` is an early prerequisite and leaves
-`bitmap` independent. They belong in `lance-index-utils`, not the core —
-`OrderableScalarValue` wraps a DataFusion `ScalarValue`, and the core is meant to
-shed DataFusion entirely (see below). `listelement` genuinely composes a
+`bitmap` independent. The intended destination was `lance-index-utils`, not the
+core — `OrderableScalarValue` wraps a DataFusion `ScalarValue`, and the core is
+meant to shed DataFusion entirely (see below).
+
+**That destination does not survive measurement, and the lift is blocked on
+[#7](https://github.com/westonpace/lance-index-plugins/issues/7).** `lance`
+imports `OrderableScalarValue` itself, in production code — see *The mem-WAL
+index subsystem* below — so putting it in utils would give `lance` a dependency
+on utils on day one, which is the edge utils exists to prevent. `filter_keeps_nothing`
+is unaffected: it is `pub(super)`, reaches only `scalar::{bitmap, btree}`, and its
+`OldIndexDataFilter` parameter already lives in `lance-index-core`. `listelement` genuinely composes a
 btree — it trains and loads through `BTreeIndexPlugin` and merges through
 `BTreeIndex::merge_segments` — so it stays downstream of `btree` and the extracted
 `lance-index-listelement` depends on `lance-index-btree`. Plugin crates may
@@ -256,3 +264,31 @@ written `super::{..., btree::{...}}` and a module-path search misses them.
 
 An apparent `inverted` → `json` edge is a false positive: it is `lance_arrow::json`
 and inverted's own `json` submodule, not the JSON index.
+
+## The mem-WAL index subsystem
+
+Measured 2026-12-02 at `lance-format/lance@6f8e419`, while taking up
+[#5](https://github.com/westonpace/lance-index-plugins/issues/5). Unaddressed by
+the plan above; [#7](https://github.com/westonpace/lance-index-plugins/issues/7)
+asks what to do about it.
+
+`lance` does not only consume indexes. `rust/lance/src/dataset/mem_wal/index/`
+holds **17,018 LOC of in-memory index implementations inside `lance`** — `fts`
+(8,677), `btree` (2,257), `hnsw` (1,370), a skiplist arena, a primary-key index,
+and 1,631 LOC of tests — behind a second plugin system of its own:
+`MemIndexParams`, `MemIndex`, `PrimaryKeyIndex` and `MemIndexPlugin`, in
+`index/plugin.rs` (706 LOC).
+
+These implementations reach into the concrete index crates —
+`lance_index::scalar::inverted` (22 references), `vector::{hnsw, sq, ivf, flat,
+storage}`, `scalar::{registry, expression, lance_format, btree}` — which is a
+different problem from the ~30 files of `lance` counted above. Those are call
+sites the plugin traits are meant to absorb; this is an index family that lives
+in `lance` and has a plugin trait that will have to relate somehow to the one
+being built.
+
+The immediate consequence is the one that blocked #5:
+`rust/lance/src/dataset/mem_wal/index/btree.rs` uses `OrderableScalarValue` in 29
+places (`rust/lance/tests/arrow_ordering.rs` in 5 more), not feature-gated, so
+"`lance` never imports `lance-index-utils`" and "an index implementor's toolkit
+is utils" cannot both hold while that code is where it is.
