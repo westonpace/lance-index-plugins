@@ -5,6 +5,39 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-02 — Four crates, sorted by who needs the code
+**Weston, answering [#4](https://github.com/westonpace/lance-index-plugins/issues/4).**
+The split is not core-versus-utils with a dependency budget. It is four crates
+with distinct jobs, and a module is sorted by which job it serves.
+
+- `lance-index-core` — only what `lance` needs to manage tables: index
+  statistics, fragment bitmaps, and the like. No DataFusion.
+- `lance-index-utils` — utilities shared between index implementations
+  (bitmaps, result sets). Primarily arrow, with DataFusion allowed as an
+  optional dependency.
+- `lance-index-datafusion` — the "index as query optimizer" extension point,
+  stock implementations of it (the *sargable optimizer*, for any index that
+  accelerates sargable filters exactly or approximately), and basic training
+  routines such as the index trainer's.
+- `lance-index-btree`, `lance-index-inverted`, ... — depend on
+  `lance-index-utils`, and on DataFusion / `lance-index-datafusion` behind an
+  optional feature. Each implements the sargable optimizer trait.
+
+Rules out "core holds every trait an index implementation needs" — that was the
+previous framing of the target and it is wrong under this one; an index
+implementation's toolkit is `lance-index-utils`. Rules out moving
+`ScalarIndexPlugin` anywhere as a unit: it mixes storage, query and training
+concerns, and this split replaces it rather than relocating it. Rules out
+answering lance-format/lance#7106's "roughly just `lance-core`" as a yes or no —
+`lance-io` and `lance-select` live or die per module, by whether the thing using
+them is table management.
+
+Unblocks [#5](https://github.com/westonpace/lance-index-plugins/issues/5):
+`lance-index-utils` is confirmed, and `OrderableScalarValue` belongs to it.
+Re-scopes [#3](https://github.com/westonpace/lance-index-plugins/issues/3) to
+`optimize` and `progress`; `prefilter` is query-side and waits on the
+core-surface gate.
+
 ### 2026-12-02 — The roadmap lives here, not in the Lance tree
 **Weston.** Roadmap, task queue, open questions, and agent rules live in this
 repo and **only** here. There is no in-tree copy to keep in sync.
@@ -43,9 +76,9 @@ removal work, not an invariant: core depends on `datafusion-common`,
 `Expr` and `SendableRecordBatchStream` in `scalar.rs`. `lance-index-utils` may
 depend on DataFusion as an optional feature.
 
-**Open:** #7106 asks for more than this — core depending on "roughly just
-`lance-core`", which would also mean shedding `lance-io` and `lance-select`.
-Not yet decided which target the roadmap commits to.
+**Settled 2026-12-02** by the four-crate split above, which replaces the
+question rather than answering it as posed: the target is a role, not a
+dependency count.
 
 ### 2026-12-02 — Indexes will participate in queries as optimizers
 **Weston.** An index receives the query plan, rewrites it if it can help, and

@@ -2,11 +2,21 @@
 
 Lance indexes are becoming plugins. The target shape:
 
-- `lance-index-core` holds every trait and type an index implementation needs,
-  and nothing specific to any one index.
+- `lance-index-core` holds what `lance` needs in order to manage tables —
+  index statistics, fragment bitmaps, and the like. It is `lance`'s side of the
+  contract, not the index implementor's toolkit, and it carries no DataFusion.
+- `lance-index-utils` holds utilities shared between index implementations:
+  bitmaps, result sets, and similar. Primarily arrow. DataFusion is allowed
+  here, but only as an optional dependency. `lance` never imports it.
+- `lance-index-datafusion` holds the "index as query optimizer" extension
+  point, together with stock implementations of it — chiefly a *sargable
+  optimizer*, which any index that can accelerate a sargable filter, exactly or
+  approximately, can implement. It also holds basic training routines, the work
+  the index trainer does today.
 - Each index family lives in its own crate (`lance-index-btree`,
-  `lance-index-inverted`, `lance-index-vector`, ...) that depends only on
-  `lance-index-core`.
+  `lance-index-inverted`, `lance-index-vector`, ...), depending on
+  `lance-index-utils`, and on DataFusion and `lance-index-datafusion` behind an
+  optional feature. Each implements the sargable optimizer trait.
 - `lance` depends only on `lance-index-core`. It never names a concrete index.
 - Concrete index crates are named only at the final compilation root — the
   Python extension, the JNI library, or a user's own binary — which builds an
@@ -29,6 +39,12 @@ next to the implementations it abstracts, and `lance` reaches past the traits
 into concrete index internals in roughly thirty files. Vector indexes have no
 plugin trait at all.
 
+Measured against the target above, much of that scalar surface is in the wrong
+crate. `AnyQuery` and `SearchResult` are query-side, `IndexStore` is
+implementation machinery, and `ScalarIndexPlugin` mixes storage, query and
+training concerns in a single trait. Shrinking the core is as much of the work
+as filling it.
+
 ## Decisions
 
 **Storage first, training second, query execution last.** Three stages, not two.
@@ -47,10 +63,12 @@ The shape that phase is aiming at: an index participates in a query as an
 returns either a rewritten plan or the plan unchanged. Most indexes answer that
 question the same way — the scalar indexes especially — so the expectation is a
 single general-purpose scalar index query optimizer rather than one
-implementation per index, living in a DataFusion-specific crate outside `lance`.
+implementation per index, living in `lance-index-datafusion`. It has a name —
+the *sargable optimizer* — and serves any index that can accelerate a sargable
+filter, exactly or approximately.
 Capability questions that exist only to choose an index for a query, such as
-`provides_exact_answer`, belong to that optimizer, and the scalar plugin trait
-may well follow them there. This is why index *selection* is out of scope until
+`provides_exact_answer`, belong to that optimizer, and much of the scalar plugin
+trait follows them there (see below). This is why index *selection* is out of scope until
 then: `IndexCriteria` and the `IndexDescription` surface in
 `lance-index/src/traits.rs` answer "which index should serve this query", not
 "how is an index stored", so they stay where they are while storage and training
@@ -82,15 +100,36 @@ needs it. It costs plumbing through the APIs that open indexes. Which of the two
 to adopt is still open — the extraction work is the same either way, and the
 choice only has to be settled before the registration move itself.
 
-**`lance-index-core` should not depend on DataFusion.** The plugin contract ought
-to be expressible without pulling in a query engine, which matters most for the
-eventual stable ABI. It does not hold today: `scalar.rs` uses `ScalarValue`,
-`Expr`, and `SendableRecordBatchStream`, so the crate depends on
-`datafusion-common`, `datafusion-expr`, and `datafusion-execution`. Removing
-those is part of the work, not a property to preserve.
+**`lance-index-core` is defined by its consumer, not by its dependency list.**
+Core holds what `lance` needs to manage tables — index statistics, fragment
+bitmaps, and the like — and nothing else. That is the test to apply when sorting
+a module, and it settles the DataFusion question as a consequence rather than as
+a rule of its own: table management does not need a query engine, so core
+carries none. `scalar.rs` uses `ScalarValue`, `Expr` and
+`SendableRecordBatchStream` today, giving core dependencies on
+`datafusion-common`, `datafusion-expr` and `datafusion-execution`. Those go, and
+the surface that needs them goes with them, to `lance-index-datafusion`.
 
-`lance-index-utils` may depend on DataFusion in the meantime, but as an optional
-feature that only the index implementations wanting it turn on.
+This replaces the narrower question lance-format/lance#7106 raised — whether
+core should target "roughly just `lance-core`". The target is a role, not a
+dependency count. Whether `lance-io` and `lance-select` survive in core follows
+from whether the thing using them is table management, decided per module
+rather than up front.
+
+`lance-index-utils` may depend on DataFusion, but as an optional feature that
+only the index implementations wanting it turn on. The index crates take the
+same shape: `lance-index-btree` and its siblings depend on `lance-index-utils`
+unconditionally, and on DataFusion and `lance-index-datafusion` behind a
+feature.
+
+**The scalar plugin trait is split, not relocated.** `ScalarIndexPlugin` today
+does three jobs at once: the storage side (statistics, fragment bitmaps), the
+query side (deciding whether and how an index can serve a plan), and some
+training. Those are three crates under the shape above, so the trait does not
+move anywhere as a unit — it is replaced, and much of what it does today should
+end up behind the sargable optimizer trait in `lance-index-datafusion`. A PR
+that relocates `ScalarIndexPlugin` whole, into any crate, is building the wrong
+thing.
 
 **Order: scalar, then vector, then inverted.** The small scalar indexes prove the
 crate template on a surface where a mistake is cheap to correct. Vector comes
@@ -101,19 +140,22 @@ coupling, so it benefits most from a settled template.
 ## Sequence
 
 Shared scalar infrastructure moves out of `lance-index` before any index does,
-but it does not all move to the same place. Two crates, with a sharp test
-between them:
+but it does not all move to the same place. Sort each module by who needs it:
 
-- `lance-index-core` — used by concrete indexes **and** by `lance`. This is the
-  plugin contract, and it stays small.
+- `lance-index-core` — what `lance` needs to manage tables. It stays small, and
+  "an index implementation needs it" is not a reason to put something here.
 - `lance-index-utils` — helper code shared by several index implementations but
-  never imported by `lance`. Nothing here is part of the contract.
+  never imported by `lance`.
+- `lance-index-datafusion` — anything that exists to make a query faster, plus
+  the DataFusion-based training utilities.
 
 So `expression`, `eval`, `lance_format`, `registry`, `seed`, `tuple`, and `zoned`
 are not a single batch to relocate; each is sorted by that test. `zoned` looks
-like utils rather than core. The index-agnostic modules `optimize`, `progress`,
-and `prefilter` are core: `lance` uses them directly, and they already depend on
-nothing but `lance-core` and `lance-select`.
+like utils rather than core. `optimize` and `progress` are core: `lance` drives
+both directly as part of managing a table's indexes, and they depend on nothing
+but `lance-core`. `prefilter` is not settled — it is query-side, and it is the
+one of the three that pulls in `lance-select` — so it waits on the core-surface
+gate instead of riding along with the other two.
 
 Extraction order then follows the dependency graph between indexes. Only
 `btree`, `ngram`, `zonemap`, `bloomfilter`, and `fm` depend on no sibling index.
@@ -172,8 +214,10 @@ non-test files.
 `lance-index-core` depends today on `datafusion-common`, `datafusion-expr`,
 `datafusion-execution`, `lance-io`, `lance-select`, `arrow-array`,
 `arrow-schema`, `arrow-select`, `bytes`, `futures`, `prost-types`, `roaring`,
-`serde`, `serde_json`, and `tokio` — well beyond the "roughly just `lance-core`"
-target stated in lance-format/lance#7106.
+`serde`, `serde_json`, and `tokio` — well beyond what table management needs.
+(lance-format/lance#7106 framed the target as "roughly just `lance-core`"; the
+2026-12-02 decision replaces that framing with the role test above, but this is
+the same list that has to shrink.)
 
 ## Scalar index dependency graph
 
