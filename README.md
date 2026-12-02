@@ -1,0 +1,50 @@
+# lance-index-plugins
+
+Coordination repo for an ongoing refactor of [lance-format/lance](https://github.com/lance-format/lance):
+making Lance's secondary indexes **plugins**.
+
+No Lance source lives here. This repo holds the roadmap, the task queue, the
+open questions, and the rules the agents working on it follow. Code changes land
+as pull requests against `lance-format/lance`.
+
+## The goal
+
+- `lance-index-core` holds every trait and type an index implementation needs,
+  and nothing specific to any one index.
+- Each index family lives in its own crate (`lance-index-btree`,
+  `lance-index-inverted`, `lance-index-vector`, ...).
+- `lance` depends only on `lance-index-core` and never names a concrete index.
+- Concrete index crates are named only at the final compilation root — the
+  Python extension, the JNI library, or a user's own binary — which builds the
+  plugin registry.
+
+Once `lance` only talks to traits, an index can be added, removed, or replaced
+without touching the core, and a later version can load one dynamically behind a
+stable ABI.
+
+Tracking issue in the Lance repo: [lance-format/lance#7106](https://github.com/lance-format/lance/issues/7106).
+
+## How to read this repo
+
+| File | What it holds |
+|---|---|
+| [ROADMAP.md](ROADMAP.md) | The architecture and the order the work happens in |
+| [AGENTS.md](AGENTS.md) | The rules agents follow: roles, claiming, PR cap, gates |
+| [DECISIONS.md](DECISIONS.md) | Decision log — what was decided, when, and why |
+
+## How to steer it
+
+The agents read this repo every time they run. To change what they do, change
+what is written here:
+
+- **Answer a blocked question** — comment on the issue labelled
+  `gate:human`, then remove that label. Work resumes on the next run.
+- **Reprioritise** — reorder, close, or edit the task issues.
+- **Change the architecture** — edit `ROADMAP.md` (directly or by PR). It is the
+  source of truth; agents do not argue with it.
+- **Stop everything** — add the `hold` label to the issue titled *Loop control*.
+
+## Status
+
+Open task issues are the live state. Start at the
+[issue list](../../issues) sorted by label.

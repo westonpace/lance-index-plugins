@@ -1,0 +1,72 @@
+# Decision log
+
+Newest first. Each entry says what was decided and what it rules out. The
+reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
+
+---
+
+### 2026-12-02 — Coordination moves out of the Lance repo
+**Weston.** Roadmap, task queue, open questions, and agent rules live in this
+repo. Lance's own `rust/lance-index-core/ROADMAP.md` stays as the in-tree
+summary for Lance reviewers; this repo is canonical for sequencing and status.
+
+### 2026-12-02 — Agents split by role, not by PR
+**Weston.** One agent triages CI and reviews across all open PRs; one or two
+open new work. Rule that falls out: once a PR is open, Triage owns its branch
+and no builder touches it.
+
+### 2026-12-02 — Loop runs hourly in the cloud
+**Weston.** The loop must outlive any one session, so it runs as a scheduled
+cloud agent rather than a terminal loop.
+
+### 2026-12-02 — `lance-index-utils` joins `lance-index-core`
+**Weston, reviewing lance-format/lance#11710.** Shared code is sorted by who
+uses it: `lance-index-core` for what concrete indexes **and** `lance` use —
+the plugin contract, kept small — and `lance-index-utils` for helpers shared
+between index implementations but never imported by `lance`. Rules out moving
+shared scalar infrastructure as one batch. `zoned` looks like utils;
+`OrderableScalarValue` goes to utils because it wraps a DataFusion type.
+
+### 2026-12-02 — `lance-index-core` must shed DataFusion
+**Weston, reviewing lance-format/lance#11710**, restating
+[lance-format/lance#7106](https://github.com/lance-format/lance/issues/7106).
+The plugin contract should be expressible without a query engine. This is
+removal work, not an invariant: core depends on `datafusion-common`,
+`datafusion-expr` and `datafusion-execution` today through `ScalarValue`,
+`Expr` and `SendableRecordBatchStream` in `scalar.rs`. `lance-index-utils` may
+depend on DataFusion as an optional feature.
+
+**Open:** #7106 asks for more than this — core depending on "roughly just
+`lance-core`", which would also mean shedding `lance-io` and `lance-select`.
+Not yet decided which target the roadmap commits to.
+
+### 2026-12-02 — Indexes will participate in queries as optimizers
+**Weston.** An index receives the query plan, rewrites it if it can help, and
+otherwise returns it unchanged. Expect one general-purpose scalar index query
+optimizer rather than one per index, in a DataFusion-specific crate outside
+`lance`. Selection capabilities such as `provides_exact_answer` belong there.
+Rules out moving `lance-index/src/traits.rs` during the storage work:
+`IndexCriteria`, `FtsPrewarm*` and `IndexDescription` answer "which index
+serves this query", not "how is an index stored".
+
+### 2026-12-02 — Registry location left open
+**Weston, reviewing lance-format/lance#11710.** The requirement is dependency
+direction — `lance` must not depend on a concrete index crate at compile time —
+not where the registry lives. A process-global registry satisfies that as long
+as the root fills it; the hard-coded builtin table is what must go. Whether to
+pass it through `Session` instead is deferred to the registration move.
+
+### 2026-12-01 — Staging is storage, then training, then query execution
+**Weston.** Three stages, not two.
+
+### 2026-12-01 — `lance-index` survives as a facade
+**Weston.** It keeps its name and re-exports the plugin crates for out-of-repo
+users. Every in-repo consumer moves off it, so our own builds stop compiling it.
+
+### 2026-12-01 — Registration happens at the final compilation root
+**Weston.** Python, JNI, or a user's binary chooses the index set. `lance` stays
+generic. Rules out `lance` feature-gating a builtin set.
+
+### 2026-12-01 — Extraction order: scalar, then vector, then inverted
+**Weston.** Small scalars prove the crate template cheaply; vector needs a new
+plugin trait; inverted is largest and most exec-coupled, so it goes last.
