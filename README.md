@@ -31,6 +31,7 @@ Tracking issue in the Lance repo: [lance-format/lance#7106](https://github.com/l
 | [ROADMAP.md](ROADMAP.md) | The architecture and the order the work happens in |
 | [AGENTS.md](AGENTS.md) | The rules agents follow: roles, claiming, PR cap, gates |
 | [DECISIONS.md](DECISIONS.md) | Decision log — what was decided, when, and why |
+| [AUTOMATION.md](AUTOMATION.md) | The two cloud routines that run this, and how to stop them |
 
 ## How to steer it
 
