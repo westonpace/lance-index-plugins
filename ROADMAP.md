@@ -116,6 +116,18 @@ dependency count. Whether `lance-io` and `lance-select` survive in core follows
 from whether the thing using them is table management, decided per module
 rather than up front.
 
+The upstream tracking issue for the DataFusion half of this is
+[lance-format/lance#7981](https://github.com/lance-format/lance/issues/7981),
+"Reduce datafusion dependency in lance-index-core" — open, and not previously
+cited here. It wants core "as lightweight as possible, ideally only depending on
+Arrow", which agrees with the decision above. It also carries a caveat the
+decision does not: *"I'm worried we do not have a good expression language and I
+think that might be required."* Removing DataFusion from core entirely may
+therefore depend on having an expression language to replace `Expr` and
+`ScalarValue` with, which is not scoped anywhere in this plan. Treat full
+removal as the direction and the expression language as its open prerequisite;
+#6 is where the surface that needs it gets settled.
+
 `lance-index-utils` may depend on DataFusion, but as an optional feature that
 only the index implementations wanting it turn on. The index crates take the
 same shape: `lance-index-btree` and its siblings depend on `lance-index-utils`
