@@ -151,9 +151,29 @@ but it does not all move to the same place. Sort each module by who needs it:
 
 So `expression`, `eval`, `lance_format`, `registry`, `seed`, `tuple`, and `zoned`
 are not a single batch to relocate; each is sorted by that test. `zoned` looks
-like utils rather than core. `optimize` and `progress` are core: `lance` drives
-both directly as part of managing a table's indexes, and they depend on nothing
-but `lance-core`. `prefilter` is not settled — it is query-side, and it is the
+like utils rather than core. `optimize` is core: `lance` drives index
+optimization directly, and `OptimizeOptions` needs nothing but `lance-core` and
+`uuid`.
+
+`progress` splits, and is the worked example of why a module is sorted rather
+than relocated. Measured 2026-12-02 while landing
+[lance-format/lance#11804](https://github.com/lance-format/lance/pull/11804):
+the `IndexBuildProgress` callback is core — `lance` passes one in whenever it
+builds or optimizes an index, and `python`, `java` and `lance-namespace-impls`
+construct them. But `stage_until_first_batch`, in the same file, is built on
+`datafusion_physical_plan` and is called only by `scalar::{bitmap, btree,
+label_list}` and `lance-geo`'s rtree — never by `lance`. It is therefore utils,
+and moving `progress` whole would have given core a *new* DataFusion
+dependency (`datafusion-physical-plan`, which it does not have today). It waits
+in `lance-index` until `lance-index-utils` exists. Its tests reach into
+`scalar::{bitmap, label_list, registry, zonemap}` and travel with it, not with
+the trait.
+
+`IndexBuildProgress::copy_observer` returns a `lance_io` type, so the trait
+carries core's existing `lance-io` dependency into its new home — it adds
+nothing, and #6 still decides whether `lance-io` survives in core.
+
+`prefilter` is not settled — it is query-side, and it is the
 one of the three that pulls in `lance-select` — so it waits on the core-surface
 gate instead of riding along with the other two.
 
