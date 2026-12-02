@@ -3,9 +3,10 @@
 Coordination repo for an ongoing refactor of [lance-format/lance](https://github.com/lance-format/lance):
 making Lance's secondary indexes **plugins**.
 
-No Lance source lives here. This repo holds the roadmap, the task queue, the
-open questions, and the rules the agents working on it follow. Code changes land
-as pull requests against `lance-format/lance`.
+No Lance source lives here, and no copy of this roadmap lives there. This repo
+is the only home for the plan, the task queue, the open questions, and the rules
+the agents follow. Code changes land as pull requests against
+`lance-format/lance`; plan changes are reviewed here.
 
 ## The goal
 

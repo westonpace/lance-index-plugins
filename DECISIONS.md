@@ -5,10 +5,17 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
-### 2026-12-02 — Coordination moves out of the Lance repo
+### 2026-12-02 — The roadmap lives here, not in the Lance tree
 **Weston.** Roadmap, task queue, open questions, and agent rules live in this
-repo. Lance's own `rust/lance-index-core/ROADMAP.md` stays as the in-tree
-summary for Lance reviewers; this repo is canonical for sequencing and status.
+repo and **only** here. There is no in-tree copy to keep in sync.
+
+[lance-format/lance#11710](https://github.com/lance-format/lance/pull/11710),
+which would have added `rust/lance-index-core/ROADMAP.md`, was closed unmerged
+for this reason. Its review is preserved: the decisions below dated 2026-12-02
+and the corrected dependency graph in `ROADMAP.md` all came out of it.
+
+Rules out: mirroring the roadmap into Lance, and treating a Lance PR as the
+place to review a plan change. Plan changes are reviewed here.
 
 ### 2026-12-02 — Agents split by role, not by PR
 **Weston.** One agent triages CI and reviews across all open PRs; one or two
@@ -20,7 +27,7 @@ and no builder touches it.
 cloud agent rather than a terminal loop.
 
 ### 2026-12-02 — `lance-index-utils` joins `lance-index-core`
-**Weston, reviewing lance-format/lance#11710.** Shared code is sorted by who
+**Weston, reviewing the roadmap (lance-format/lance#11710, since closed).** Shared code is sorted by who
 uses it: `lance-index-core` for what concrete indexes **and** `lance` use —
 the plugin contract, kept small — and `lance-index-utils` for helpers shared
 between index implementations but never imported by `lance`. Rules out moving
@@ -28,7 +35,7 @@ shared scalar infrastructure as one batch. `zoned` looks like utils;
 `OrderableScalarValue` goes to utils because it wraps a DataFusion type.
 
 ### 2026-12-02 — `lance-index-core` must shed DataFusion
-**Weston, reviewing lance-format/lance#11710**, restating
+**Weston, reviewing the roadmap (lance-format/lance#11710, since closed)**, restating
 [lance-format/lance#7106](https://github.com/lance-format/lance/issues/7106).
 The plugin contract should be expressible without a query engine. This is
 removal work, not an invariant: core depends on `datafusion-common`,
@@ -50,7 +57,7 @@ Rules out moving `lance-index/src/traits.rs` during the storage work:
 serves this query", not "how is an index stored".
 
 ### 2026-12-02 — Registry location left open
-**Weston, reviewing lance-format/lance#11710.** The requirement is dependency
+**Weston, reviewing the roadmap (lance-format/lance#11710, since closed).** The requirement is dependency
 direction — `lance` must not depend on a concrete index crate at compile time —
 not where the registry lives. A process-global registry satisfies that as long
 as the root fills it; the hard-coded builtin table is what must go. Whether to
