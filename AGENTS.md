@@ -19,6 +19,26 @@ has an open PR.
 3. Reply on each thread saying what changed, then resolve it.
 4. Record anything that changes the plan in `ROADMAP.md` or `DECISIONS.md`.
 
+### Curator
+
+Owns the plan. Runs whenever a human has answered a gate.
+
+A gate is answered when `gate:human` has been removed from an open issue. The
+issue's deliverable is then a **change to this repo**, not a pull request against
+Lance. Treat it as such:
+
+1. Read the whole issue, including every comment. The answer may be larger than
+   the question — a reply that reshapes the architecture is normal.
+2. Fold it into `ROADMAP.md`, and add an entry to `DECISIONS.md` saying what was
+   decided and what it rules out.
+3. Re-examine every open issue against the new plan. An answer routinely
+   unblocks some tasks, invalidates others, and splits one into two. Re-scope,
+   close, or open issues so the queue matches the plan.
+4. Close the decision issue, linking the commit that recorded it.
+
+Do not write Lance code in this role. A plan change and a code change are
+reviewed by different people and must not share a PR.
+
 ### Builder
 
 Opens new work. Never touches a branch that already has an open PR — once a
@@ -46,7 +66,11 @@ Never work a task you have not claimed. Never claim more than one at a time.
   with `claude/idxplugin-`. Unrelated PRs by the same author do not count.
 - **Stop at a human gate.** An issue labelled `gate:human` is blocked. Do not
   start it, and do not start anything that depends on it. Ask in the issue, then
-  move to other work.
+  move to other work. Never remove the label yourself — only a human does that,
+  and removing it is how they say the question is answered.
+- **A decision issue delivers prose, not code.** If an issue's job is to settle a
+  question, finishing it means `ROADMAP.md` and `DECISIONS.md` changed. Take the
+  Curator role, not Builder.
 - **Smallest reviewable PR wins.** Past roughly 800 changed lines of
   non-mechanical code, split it.
 - **A move is a move.** File relocations, re-exports, and dependency edits go in

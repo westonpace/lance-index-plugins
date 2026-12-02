@@ -40,7 +40,10 @@ The agents read this repo every time they run. To change what they do, change
 what is written here:
 
 - **Answer a blocked question** — comment on the issue labelled
-  `gate:human`, then remove that label. Work resumes on the next run.
+  `gate:human`, then remove that label. Removing it is the signal: the next run
+  folds your answer into `ROADMAP.md` and `DECISIONS.md` and re-plans the queue
+  around it. Answer as broadly as you like; reshaping the architecture in a
+  reply is expected.
 - **Reprioritise** — reorder, close, or edit the task issues.
 - **Change the architecture** — edit `ROADMAP.md` (directly or by PR). It is the
   source of truth; agents do not argue with it.
