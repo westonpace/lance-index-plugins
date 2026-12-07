@@ -4,9 +4,9 @@ Coordination repo for an ongoing refactor of [lance-format/lance](https://github
 making Lance's secondary indexes **plugins**.
 
 No Lance source lives here, and no copy of this roadmap lives there. This repo
-is the only home for the plan, the task queue, the open questions, and the rules
-the agents follow. Code changes land as pull requests against
-`lance-format/lance`; plan changes are reviewed here.
+is the only home for the plan, the task queue, and the open questions. Code
+changes land as pull requests against `lance-format/lance`; plan changes are
+reviewed here.
 
 ## The goal
 
@@ -30,9 +30,21 @@ Tracking issue in the Lance repo: [lance-format/lance#7106](https://github.com/l
 | File | What it holds |
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | The architecture and the order the work happens in |
-| [AGENTS.md](AGENTS.md) | The rules agents follow: roles, claiming, PR cap, gates |
 | [DECISIONS.md](DECISIONS.md) | Decision log — what was decided, when, and why |
-| [AUTOMATION.md](AUTOMATION.md) | The two cloud routines that run this, and how to stop them |
+| [COLONY.md](COLONY.md) | The config for this effort: repos, branch prefix, labels, routines |
+| [AGENTS.md](AGENTS.md) | A pointer to the protocol, which lives outside this repo |
+
+## How it is run
+
+The loop itself is not described here. It is
+[stigmergy](https://github.com/westonpace/stigmergy), a plugin for running an
+effort as a series of short agent sessions that coordinate only through a
+repository like this one — roles, claiming, the PR cap, the human gates, and the
+cheap-dispatcher/expensive-worker pair of cloud routines.
+
+This repo is one colony of that kind. `COLONY.md` is what points the loop at
+Lance; everything else about how agents behave is general and lives in the
+plugin.
 
 ## How to steer it
 
