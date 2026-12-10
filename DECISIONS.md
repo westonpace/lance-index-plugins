@@ -5,6 +5,18 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-10 — `optimize` and `progress` are training-stage, not storage
+**Weston, on [lance-format/lance#11804](https://github.com/lance-format/lance/pull/11804#issuecomment-7590010934).**
+`OptimizeOptions` will be part of a DataFusion-based training trait and moves in
+a much later phase. So does `IndexBuildProgress`. A module that passes the "who
+needs it" test still waits for its stage.
+
+Rules out moving either of them into `lance-index-core` during the storage
+stage, and with it lance#11804 as written. Rules out reading "`lance` uses it"
+as "move it now". Supersedes the 2026-12-02 re-scope of
+[#3](https://github.com/westonpace/lance-index-plugins/issues/3) to `optimize`
+and `progress`. #3 becomes training-stage work.
+
 ### 2026-12-02 — Four crates, sorted by who needs the code
 **Weston, answering [#4](https://github.com/westonpace/lance-index-plugins/issues/4).**
 The split is not core-versus-utils with a dependency budget. It is four crates
