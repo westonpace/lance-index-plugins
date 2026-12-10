@@ -125,8 +125,10 @@ decision does not: *"I'm worried we do not have a good expression language and I
 think that might be required."* Removing DataFusion from core entirely may
 therefore depend on having an expression language to replace `Expr` and
 `ScalarValue` with, which is not scoped anywhere in this plan. Treat full
-removal as the direction and the expression language as its open prerequisite;
-#6 is where the surface that needs it gets settled.
+removal as the direction and the expression language as its open prerequisite.
+[#6](https://github.com/westonpace/lance-index-plugins/issues/6) settled which
+surface the storage stage touches (see *What core keeps* below), and none of it
+needs `Expr`, so the prerequisite does not block the storage stage.
 
 `lance-index-utils` may depend on DataFusion, but as an optional feature that
 only the index implementations wanting it turn on. The index crates take the
@@ -142,6 +144,40 @@ move anywhere as a unit — it is replaced, and much of what it does today shoul
 end up behind the sargable optimizer trait in `lance-index-datafusion`. A PR
 that relocates `ScalarIndexPlugin` whole, into any crate, is building the wrong
 thing.
+
+**What core keeps, for the storage stage.** Weston answered
+[#6](https://github.com/westonpace/lance-index-plugins/issues/6) on 2026-12-10:
+
+- **`ScalarIndexPlugin`'s storage remnant is three things:** `name`, loading
+  statistics (`load_statistics`), and rendering the details message as JSON
+  (`details_as_json`). That is the whole storage-stage surface `lance` needs from
+  a plugin. Caching (`get_from_cache`, `put_in_cache`, `cache_snapshot`, ...) is
+  a separate trait of its own, and it comes in a phase *after* the storage and
+  query stages, not during either one.
+- **`ScalarIndex` has no storage-stage part.** None of the trait is part of the
+  storage stage. It stays where it is until the query and training stages
+  decide its shape.
+- **`IndexStore`, `IndexReader` and `IndexWriter` are on the query and training
+  paths.** They are not part of the storage stage, so they do not move during
+  it.
+- **`prefilter` goes to `lance-index-utils`.** It is query-side, so by the stage
+  test it moves in the query stage, not now.
+
+Two of these collide with measured code, and each has its own gate rather than
+being resolved here. Neither of them blocks the storage-stage work that is
+already queued.
+
+- [#10](https://github.com/westonpace/lance-index-plugins/issues/10): `load_statistics` takes an `Arc<dyn IndexStore>` today, and `lance` calls it
+  with a store it builds itself (`index/statistics.rs`,
+  `index/scan_statistics/physical.rs`). A core trait that carries
+  `load_statistics` with that signature therefore pulls `IndexStore` into core,
+  which the answer above keeps out of the storage stage.
+- [#11](https://github.com/westonpace/lance-index-plugins/issues/11): `prefilter`'s `PreFilter` and `FilterLoader` are traits that **`lance`
+  implements** and indexes consume. `DatasetPreFilter` is one; at
+  `lance-format/lance@ca0bfd7` there are ten production impls in
+  `lance/src/{index,io/exec}`. They are referenced from 27 non-test files of
+  `lance`. That is the same collision with "`lance` never imports utils" that
+  `OrderableScalarValue` hit.
 
 **Order: scalar, then vector, then inverted.** The small scalar indexes prove the
 crate template on a surface where a mistake is cheap to correct. Vector comes
@@ -192,8 +228,9 @@ training stage will need it. `stage_until_first_batch` is built on
 label_list}` and `lance-geo`'s rtree, never by `lance`. Its tests reach into
 `scalar::{bitmap, label_list, registry, zonemap}`.
 
-`prefilter` is not settled — it is query-side, and it is the
-one that pulls in `lance-select` — so it waits on the core-surface gate.
+`prefilter` is destined for `lance-index-utils` and moves in the query stage
+(see *What core keeps* above, including the collision with `lance`'s own
+implementations).
 
 Extraction order then follows the dependency graph between indexes. Only
 `btree`, `ngram`, `zonemap`, `bloomfilter`, and `fm` depend on no sibling index.
@@ -203,17 +240,24 @@ Extraction order then follows the dependency graph between indexes. Only
 difference decides how each is handled. `bitmap` borrows two general-purpose
 helpers, `OrderableScalarValue` and `filter_keeps_nothing`, which are not
 btree-specific; lifting them out of `btree` is an early prerequisite and leaves
-`bitmap` independent. The intended destination was `lance-index-utils`, not the
-core — `OrderableScalarValue` wraps a DataFusion `ScalarValue`, and the core is
-meant to shed DataFusion entirely (see below).
+`bitmap` independent. The two go to different places.
 
-**That destination does not survive measurement, and the lift is blocked on
-[#7](https://github.com/westonpace/lance-index-plugins/issues/7).** `lance`
-imports `OrderableScalarValue` itself, in production code — see *The mem-WAL
-index subsystem* below — so putting it in utils would give `lance` a dependency
-on utils on day one, which is the edge utils exists to prevent. `filter_keeps_nothing`
-is unaffected: it is `pub(super)`, reaches only `scalar::{bitmap, btree}`, and its
-`OldIndexDataFilter` parameter already lives in `lance-index-core`. `listelement` genuinely composes a
+**`OrderableScalarValue` goes to `lance-datafusion`** (Weston, answering
+[#7](https://github.com/westonpace/lance-index-plugins/issues/7), 2026-12-10).
+`lance` imports it itself, in production code (see *The mem-WAL index subsystem*
+below), so utils is ruled out: it would give `lance` a dependency on utils on day
+one. Core is ruled out too, because the type wraps a DataFusion `ScalarValue`.
+`lance-datafusion` is the existing home for Lance's DataFusion utilities. `lance`
+and `lance-index` both already depend on it, so the move adds no dependency edge
+and does not wait for the mem-WAL B-tree to leave `lance`. The type is
+self-contained: it needs only `ScalarValue`, `std` and `lance_core::deepsize`.
+`bitmap` and `btree` use it unconditionally, so they depend on DataFusion
+unconditionally wherever it lives. That cost already existed and does not
+depend on the choice of crate.
+
+**`filter_keeps_nothing` goes to `lance-index-utils`.** It is `pub(super)`,
+reaches only `scalar::{bitmap, btree}`, and its `OldIndexDataFilter` parameter
+already lives in `lance-index-core`. `listelement` genuinely composes a
 btree — it trains and loads through `BTreeIndexPlugin` and merges through
 `BTreeIndex::merge_segments` — so it stays downstream of `btree` and the extracted
 `lance-index-listelement` depends on `lance-index-btree`. Plugin crates may
@@ -286,9 +330,9 @@ and inverted's own `json` submodule, not the JSON index.
 ## The mem-WAL index subsystem
 
 Measured 2026-12-02 at `lance-format/lance@6f8e419`, while taking up
-[#5](https://github.com/westonpace/lance-index-plugins/issues/5). Unaddressed by
-the plan above; [#7](https://github.com/westonpace/lance-index-plugins/issues/7)
-asks what to do about it.
+[#5](https://github.com/westonpace/lance-index-plugins/issues/5). How the
+subsystem relates to the plugin traits is still open (it is being reviewed in
+[#8](https://github.com/westonpace/lance-index-plugins/pull/8)).
 
 `lance` does not only consume indexes. `rust/lance/src/dataset/mem_wal/index/`
 holds **17,018 LOC of in-memory index implementations inside `lance`** — `fts`
@@ -305,8 +349,9 @@ sites the plugin traits are meant to absorb; this is an index family that lives
 in `lance` and has a plugin trait that will have to relate somehow to the one
 being built.
 
-The immediate consequence is the one that blocked #5:
+The immediate consequence was the one that blocked #5:
 `rust/lance/src/dataset/mem_wal/index/btree.rs` uses `OrderableScalarValue` in 29
 places (`rust/lance/tests/arrow_ordering.rs` in 5 more), not feature-gated, so
-"`lance` never imports `lance-index-utils`" and "an index implementor's toolkit
-is utils" cannot both hold while that code is where it is.
+the type could not go to `lance-index-utils`. #7 resolved that by sending it to
+`lance-datafusion` instead, which `lance` already depends on. The move no
+longer waits for the mem-WAL work.

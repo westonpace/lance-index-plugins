@@ -5,6 +5,32 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-10 — What core keeps for the storage stage
+**Weston, answering [#6](https://github.com/westonpace/lance-index-plugins/issues/6).** The storage-stage surface `lance` needs from
+a scalar plugin is `name`, `load_statistics` and `details_as_json`. Caching is a
+separate trait that comes after the storage and query stages. No part of
+`ScalarIndex` is storage-stage. `IndexStore`, `IndexReader` and `IndexWriter`
+are query- and training-path. `prefilter` goes to `lance-index-utils`.
+
+Rules out moving `ScalarIndex`, `IndexStore`/`IndexReader`/`IndexWriter`, or any
+caching hook into or out of core during the storage stage. Rules out a
+storage-stage core trait that carries more than those three methods. Rules out
+`lance-index-datafusion` as `prefilter`'s home. Two collisions with measured code
+are open as gates: [#10](https://github.com/westonpace/lance-index-plugins/issues/10) (`load_statistics` takes an `IndexStore`) and
+[#11](https://github.com/westonpace/lance-index-plugins/issues/11) (`lance` implements `PreFilter`). New task: [#13](https://github.com/westonpace/lance-index-plugins/issues/13), blocked
+on #10.
+
+### 2026-12-10 — `OrderableScalarValue` goes to `lance-datafusion`
+**Weston, answering [#7](https://github.com/westonpace/lance-index-plugins/issues/7):** "Yes, use `lance-datafusion`." It is the
+existing crate for Lance's DataFusion utilities, and `lance` and `lance-index`
+already depend on it.
+
+Rules out `lance-index-utils` and `lance-index-core` as its home, and with them
+the 2026-12-02 line "`OrderableScalarValue` goes to utils because it wraps a
+DataFusion type". Rules out sequencing the move behind the mem-WAL B-tree
+leaving `lance`. [#5](https://github.com/westonpace/lance-index-plugins/issues/5) is unblocked and narrowed to this type.
+`filter_keeps_nothing` still goes to utils, now as [#12](https://github.com/westonpace/lance-index-plugins/issues/12).
+
 ### 2026-12-10 — `optimize` and `progress` are training-stage, not storage
 **Weston, on [lance-format/lance#11804](https://github.com/lance-format/lance/pull/11804#issuecomment-7590010934).**
 `OptimizeOptions` will be part of a DataFusion-based training trait and moves in
