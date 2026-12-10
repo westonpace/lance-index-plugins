@@ -329,29 +329,57 @@ and inverted's own `json` submodule, not the JSON index.
 
 ## The mem-WAL index subsystem
 
-Measured 2026-12-02 at `lance-format/lance@6f8e419`, while taking up
-[#5](https://github.com/westonpace/lance-index-plugins/issues/5). How the
-subsystem relates to the plugin traits is still open (it is being reviewed in
-[#8](https://github.com/westonpace/lance-index-plugins/pull/8)).
+`lance` does not only consume indexes. The mem-WAL maintains in-memory indexes
+mirroring the base table's, and builds the on-disk index when a memtable
+flushes. A significant amount of code implements them — B-tree, HNSW and
+full-text, plus a skiplist arena and a primary-key index — behind a second
+plugin system of its own (`MemIndexParams`, `MemIndex`, `PrimaryKeyIndex`,
+`MemIndexPlugin`) living inside `lance`.
 
-`lance` does not only consume indexes. `rust/lance/src/dataset/mem_wal/index/`
-holds **17,018 LOC of in-memory index implementations inside `lance`** — `fts`
-(8,677), `btree` (2,257), `hnsw` (1,370), a skiplist arena, a primary-key index,
-and 1,631 LOC of tests — behind a second plugin system of its own:
-`MemIndexParams`, `MemIndex`, `PrimaryKeyIndex` and `MemIndexPlugin`, in
-`index/plugin.rs` (706 LOC).
+A mem index does three things, not one:
 
-These implementations reach into the concrete index crates —
-`lance_index::scalar::inverted` (22 references), `vector::{hnsw, sq, ivf, flat,
-storage}`, `scalar::{registry, expression, lance_format, btree}` — which is a
-different problem from the ~30 files of `lance` counted above. Those are call
-sites the plugin traits are meant to absorb; this is an index family that lives
-in `lance` and has a plugin trait that will have to relate somehow to the one
-being built.
+1. **Build and maintain.** It is created when a memtable opens and indexes
+   every row written into it, reporting its resident bytes to the flush
+   trigger's memory budget.
+2. **Search.** It answers ranked queries over rows not yet flushed, and
+   filters through a query parser it supplies.
+3. **Produce the on-disk index at flush.** Either by handing rows to the
+   regular index builder as training data, or by writing the on-disk index
+   itself and returning the metadata to record.
 
-The immediate consequence was the one that blocked #5:
-`rust/lance/src/dataset/mem_wal/index/btree.rs` uses `OrderableScalarValue` in 29
-places (`rust/lance/tests/arrow_ordering.rs` in 5 more), not feature-gated, so
-the type could not go to `lance-index-utils`. #7 resolved that by sending it to
-`lance-datafusion` instead, which `lance` already depends on. The move no
-longer waits for the mem-WAL work.
+Each implementation is therefore a second implementation of its index family,
+and reaches into that family's internals to do it — the full-text mirror builds
+through the inverted index's own builder, the HNSW mirror through the vector
+crate's graph, quantizer and IVF storage.
+
+**The mem-WAL contracts become additional traits an index plugin provides.** An
+index crate that ships one owns its in-memory implementation next to its on-disk
+one, the same way it owns its details message, its storage implementation and
+its tests. `lance` keeps the trait definitions, the registry, and the memtable
+machinery that drives them — the same relationship it has with the storage and
+query traits.
+
+**Providing them is optional, and the mem-WAL handles plugins that do not.** An
+index kind with no in-memory implementation is left unmaintained in the fresh
+tier: queries over unflushed and freshly flushed rows fall back to a scan, and
+the write still succeeds. Introducing an index kind upstream must never make a
+table unwritable, so this is the permanent behaviour, not a transitional one.
+
+**The contracts cannot name `Dataset`.** A plugin crate cannot depend on
+`lance`, so the context types a mem index receives carry the values it needs and
+a narrow trait for reading its base index's parameters. Narrowing them comes
+before any implementation moves.
+
+The in-memory B-tree is built on `OrderableScalarValue`, which is why `lance`
+imports that type in production code today. The type lives in
+`lance-datafusion`, which `lance` and the index crates can both depend on, so
+moving the B-tree mirror places no constraint on it, and it places none on the
+B-tree mirror.
+
+The order follows the extraction order above: B-tree, then vector, then
+inverted.
+
+The flush contract today covers both ways of producing the on-disk index —
+handing over training data, and writing the index file directly. Whether both
+survive in the final contract is settled in the training stage, alongside the
+rest of how an index is built.

@@ -5,6 +5,24 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-10 — Mem-WAL contracts are optional plugin traits
+**Weston, reviewing [#8](https://github.com/westonpace/lance-index-plugins/pull/8).**
+The mem-WAL's in-memory index implementations are index-family code living in
+`lance`. The contracts they implement become additional traits an index plugin
+provides, alongside the storage and query traits, and each implementation moves
+into the index crate that owns the family it mirrors. `lance` keeps the trait
+definitions, the registry, and the memtable machinery.
+
+Providing them is **optional**. Rules out requiring every index crate to ship an
+in-memory implementation, and makes "leave the index unmaintained in the fresh
+tier" the permanent answer for a kind that has none, rather than a transitional
+one: introducing an index kind upstream must never make a table unwritable.
+
+Prerequisite it creates: the mem-WAL context types cannot name `Dataset`, so
+narrowing them to what a plugin actually needs comes before any implementation
+moves. Leaves to the training stage whether a plugin writing its own on-disk
+index file at flush stays in the contract.
+
 ### 2026-12-10 — What core keeps for the storage stage
 **Weston, answering [#6](https://github.com/westonpace/lance-index-plugins/issues/6).** The storage-stage surface `lance` needs from
 a scalar plugin is `name`, `load_statistics` and `details_as_json`. Caching is a
