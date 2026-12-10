@@ -317,7 +317,7 @@ written `super::{..., btree::{...}}` and a module-path search misses them.
 | Index | Depends on |
 |---|---|
 | `btree`, `ngram`, `zonemap`, `bloomfilter`, `fm` | nothing |
-| `bitmap` | `btree` (`OrderableScalarValue`, `filter_keeps_nothing`) |
+| `bitmap` | `btree` only by path: `btree::OrderableScalarValue`, a re-export of `lance_datafusion::OrderableScalarValue`. `filter_keeps_nothing` now comes from `lance-index-utils`. Re-measured at `acfb096`, 2026-12-10. |
 | `list_element` | `btree` (`BTreeIndexPlugin`, `BTreeIndex::merge_segments`) |
 | `label_list` | `bitmap`; `btree` in tests |
 | `json` | `btree`, `bitmap`, `ngram`, `inverted` |
