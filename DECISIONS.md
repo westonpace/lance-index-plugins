@@ -5,6 +5,20 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-11 — `load_statistics` takes the index UUID, not an `IndexStore`
+**Weston, answering [#10](https://github.com/westonpace/lance-index-plugins/issues/10) (option 2).** The storage-stage core trait's
+`load_statistics` is given the index UUID and leaves I/O to the plugin. Plugins
+that use `IndexStore` get an `IndexStore` factory when they are created and
+registered. The factory turns a UUID into a store, which `lance` builds and
+caches as it does today.
+
+Rules out `IndexStore`, or a factory that returns one, in the core storage
+trait's signatures. The narrower parameter is the UUID, which rules out the
+core-defined byte-source or file-handle that #10 gave as option 2's example. Rules out leaving `load_statistics` off the storage trait
+(#10 option 3). How a session-scoped factory resolves a UUID to the dataset's
+index directory is open as [#14](https://github.com/westonpace/lance-index-plugins/issues/14). [#13](https://github.com/westonpace/lance-index-plugins/issues/13) is now
+blocked on #14 rather than #10.
+
 ### 2026-12-10 — Mem-WAL contracts are optional plugin traits
 **Weston, reviewing [#8](https://github.com/westonpace/lance-index-plugins/pull/8).**
 The mem-WAL's in-memory index implementations are index-family code living in

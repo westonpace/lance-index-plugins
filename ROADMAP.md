@@ -163,15 +163,25 @@ thing.
 - **`prefilter` goes to `lance-index-utils`.** It is query-side, so by the stage
   test it moves in the query stage, not now.
 
-Two of these collide with measured code, and each has its own gate rather than
-being resolved here. Neither of them blocks the storage-stage work that is
-already queued.
+Two of these collided with measured code, and each got its own gate rather than
+being resolved here.
 
-- [#10](https://github.com/westonpace/lance-index-plugins/issues/10): `load_statistics` takes an `Arc<dyn IndexStore>` today, and `lance` calls it
-  with a store it builds itself (`index/statistics.rs`,
-  `index/scan_statistics/physical.rs`). A core trait that carries
-  `load_statistics` with that signature therefore pulls `IndexStore` into core,
-  which the answer above keeps out of the storage stage.
+- [#10](https://github.com/westonpace/lance-index-plugins/issues/10), answered by Weston on 2026-12-11: `load_statistics` took an
+  `Arc<dyn IndexStore>`, which would have pulled `IndexStore` into core. **The
+  core trait's `load_statistics` takes the index UUID instead** (the details
+  argument was not in question and stays), and the plugin decides how to do its own I/O. Plugins that
+  use `IndexStore`, which is all of them today, are given an `IndexStore` factory
+  when they are created and registered. The factory turns a UUID into an
+  `IndexStore`, and `lance` builds and caches that store as it does today. A
+  plugin can use different I/O entirely. So neither `IndexStore` nor the factory
+  (it returns an `IndexStore`) is part of core's storage contract. `IndexStore`
+  is in `lance-index-core` today (see *Where things stand*), but nothing new
+  depends on it staying there.
+  How a registration-time factory gets from a UUID to the right directory is
+  gated as [#14](https://github.com/westonpace/lance-index-plugins/issues/14). Opening a store today needs the dataset's
+  index-files directory, the object store for the index's base, the metadata
+  cache, the file format version and the index's file sizes, and none of these is
+  in the UUID.
 - [#11](https://github.com/westonpace/lance-index-plugins/issues/11): `prefilter`'s `PreFilter` and `FilterLoader` are traits that **`lance`
   implements** and indexes consume. `DatasetPreFilter` is one; at
   `lance-format/lance@ca0bfd7` there are ten production impls in
