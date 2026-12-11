@@ -37,11 +37,20 @@ Read these at the start of every run:
 
 ## Working in lance-format/lance
 
-- Lance is **not attached** to the routine environments. Attach it only once you
-  know you have work: `add_repo(owner="lance-format", repo="lance", access=…)`,
-  `"read"` to inspect and `"push"` only when you intend to open a PR. See the
-  skill's `references/cloud-environment.md` for the rest of the sandbox's rules —
-  GraphQL is blocked there and every `gh` call must go through REST.
+- Workers run on the rex devbox (see *Loop*), where `gh` and `git` over HTTPS
+  are already authenticated per repository owner. GraphQL and `gh` porcelain
+  work; `references/cloud-environment.md` does not apply. A command run outside
+  a checkout that needs a token takes it explicitly:
+  `GH_TOKEN="$(devbox-github-token lance-format)" gh …`.
+- Clone Lance only once you know you have work, under `/workspace`. Do not
+  clone it into the coordination repo's checkout.
+- **Box limits, as of 2026-12-10.** The shared mbx build cache is unusable:
+  `~/.mbx` and `~/.cargo/registry` are root-owned, so plain `cargo` fails with
+  `Permission denied`. Until that is fixed, build with `~/.cargo/bin/cargo` and
+  a `CARGO_HOME`/`CARGO_TARGET_DIR` under `/workspace` (reuse an existing one
+  rather than starting cold). `protoc` lacks the `google/protobuf` includes, so
+  `substrait` will not build for `lance --tests`. The box's token cannot re-run
+  Actions jobs, so a transient CI failure is re-triggered with an empty commit.
 - End replies on review threads with `_Addressed by an automated agent_` so a
   human reviewer knows what they are talking to.
 - Verify with `cargo check --workspace`. Do **not** run
@@ -65,16 +74,32 @@ Measure first. Ask only what measurement cannot answer — `ROADMAP.md` records
 measured ground truth precisely so a question can be settled by counting instead
 of guessing.
 
-## Routines
+## Loop
 
-As measured 2026-12-07. **This colony runs on one routine, not two** — the
-worker polls hourly and runs the decision procedure itself. The dispatcher
-exists but is disabled and has not fired since 2026-12-02.
+As of 2026-12-11. **The loop runs on [rex](https://www.superlogical.com/rex/docs/what-is-rex)
+on Weston's devbox**, in the shape of the skill's `references/rex.md`: a
+long-lived dispatcher in one window of a rex session, and every worker a new
+window in that session. The dispatcher is started by hand with
+`/stigmergy:stigmergy westonpace/lance-index-plugins` and keeps running until
+`hold` or Ctrl-C.
 
-| Routine | ID | Enabled | Schedule | Environment | Model |
-|---|---|---|---|---|---|
-| worker | `trig_015y3hZU9f5K73hTG5mvYx9d` | **yes** | `59 * * * *` (hourly) | `env_01KFXdaEJuyXFBcsdT9wY7dh` (lancedb-big-ones) | Opus 5 |
-| dispatcher | `trig_011EmvFkoWAxYT45kq5nLuwY` | no | `59 * * * *` if re-enabled | `env_01WJDhFAgFLg5yugtmrQyBn9` (Default) | Sonnet 5 |
+| | |
+|---|---|
+| Worker working directory | `/workspace` — the worker clones what it needs there |
+| Worker command | `claude --dangerously-skip-permissions -p "<worker prompt>"` (the box runs as uid 1000, so the flag is accepted) |
+| Workers at once | one |
+| Worker window label | `worker-<issue or PR>` — never a bare number |
+| Worker prompt | the skill's, plus one line naming the worker, so it recognises the loop-control line that fired it as its own |
+| Wait bound | 45 minutes per worker |
+| Poll interval | 10 minutes |
+| Heartbeat | 6 hours, edited in place while idle |
+| Consecutive-failure limit | 3 |
 
-Managed at <https://claude.ai/code/routines>. Add `hold` to #1 to stop the loop
-without touching the routines themselves.
+The scheduled cloud routines that ran this colony until 2026-12-07 —
+worker `trig_015y3hZU9f5K73hTG5mvYx9d` and dispatcher
+`trig_011EmvFkoWAxYT45kq5nLuwY` — **no longer exist** (both 404 as of
+2026-12-11). Do not recreate one alongside the rex loop: two loops firing on
+the same queue race for the same work.
+
+Add `hold` to #1 to stop the loop between runs. To stop a running worker too,
+kill the rex session.

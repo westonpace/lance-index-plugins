@@ -5,6 +5,14 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-11 — The loop runs on rex, not in the cloud
+**Weston, in the dispatcher's terminal (2026-12-10).** The loop runs as a rex
+dispatcher on the devbox, firing one worker at a time into windows of the same
+rex session. Rex sessions outlive any one client, which meets the original
+requirement that the loop outlive a session. The cloud routines are deleted.
+Supersedes *Loop runs hourly in the cloud* (2026-12-02). Rules out running a
+cloud routine alongside the rex loop. Details are in [COLONY.md](COLONY.md#loop).
+
 ### 2026-12-11 — `prefilter` goes to `lance-index-datafusion`, with the vector query interface
 **Weston, answering [#11](https://github.com/westonpace/lance-index-plugins/issues/11).** The prefilter belongs to the query interface
 for a vector index. Expect a `StandardVectorIndex` abstraction in
@@ -143,6 +151,8 @@ and no builder touches it.
 ### 2026-12-02 — Loop runs hourly in the cloud
 **Weston.** The loop must outlive any one session, so it runs as a scheduled
 cloud agent rather than a terminal loop.
+
+**Superseded 2026-12-11** by *The loop runs on rex, not in the cloud*.
 
 ### 2026-12-02 — `lance-index-utils` joins `lance-index-core`
 **Weston, reviewing the roadmap (lance-format/lance#11710, since closed).** Shared code is sorted by who
