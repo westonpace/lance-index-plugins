@@ -5,6 +5,20 @@ reasoning lives in [ROADMAP.md](ROADMAP.md); this is the index to it.
 
 ---
 
+### 2026-12-11 — `prefilter` goes to `lance-index-datafusion`, with the vector query interface
+**Weston, answering [#11](https://github.com/westonpace/lance-index-plugins/issues/11).** The prefilter belongs to the query interface
+for a vector index. Expect a `StandardVectorIndex` abstraction in
+`lance-index-datafusion`. It defines the prefilter trait, which lives there too,
+and today's implementations follow it there. Nearly all of them are in `lance`'s
+`io/exec`, which is query-engine code. This is query-stage work, possibly the last part designed.
+
+Rules out all three options #11 posed: `PreFilter`/`FilterLoader` in core,
+`prefilter` in `lance-index-utils`, and with it any relaxation of "`lance` never
+imports utils". That rule stands as #7 left it. Supersedes the `prefilter` half
+of the 2026-12-10 "What core keeps" entry, which sent it to utils and ruled out
+`lance-index-datafusion`. Rules out moving any of `prefilter` before the query
+stage. Changes no open task: nothing queued depends on `prefilter`.
+
 ### 2026-12-11 — `load_statistics` takes the index UUID, not an `IndexStore`
 **Weston, answering [#10](https://github.com/westonpace/lance-index-plugins/issues/10) (option 2).** The storage-stage core trait's
 `load_statistics` is given the index UUID and leaves I/O to the plugin. Plugins
@@ -42,12 +56,13 @@ index file at flush stays in the contract.
 a scalar plugin is `name`, `load_statistics` and `details_as_json`. Caching is a
 separate trait that comes after the storage and query stages. No part of
 `ScalarIndex` is storage-stage. `IndexStore`, `IndexReader` and `IndexWriter`
-are query- and training-path. `prefilter` goes to `lance-index-utils`.
+are query- and training-path. `prefilter` goes to `lance-index-utils`
+(superseded 2026-12-11 by #11: it goes to `lance-index-datafusion`).
 
 Rules out moving `ScalarIndex`, `IndexStore`/`IndexReader`/`IndexWriter`, or any
 caching hook into or out of core during the storage stage. Rules out a
 storage-stage core trait that carries more than those three methods. Rules out
-`lance-index-datafusion` as `prefilter`'s home. Two collisions with measured code
+`lance-index-datafusion` as `prefilter`'s home (reversed by #11). Two collisions with measured code
 are open as gates: [#10](https://github.com/westonpace/lance-index-plugins/issues/10) (`load_statistics` takes an `IndexStore`) and
 [#11](https://github.com/westonpace/lance-index-plugins/issues/11) (`lance` implements `PreFilter`). New task: [#13](https://github.com/westonpace/lance-index-plugins/issues/13), blocked
 on #10.

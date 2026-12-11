@@ -160,8 +160,9 @@ thing.
 - **`IndexStore`, `IndexReader` and `IndexWriter` are on the query and training
   paths.** They are not part of the storage stage, so they do not move during
   it.
-- **`prefilter` goes to `lance-index-utils`.** It is query-side, so by the stage
-  test it moves in the query stage, not now.
+- **`prefilter` is query-side**, so by the stage test it moves in the query
+  stage, not now. Its destination was first given as `lance-index-utils`; #11
+  changed it to `lance-index-datafusion` (below).
 
 Two of these collided with measured code, and each got its own gate rather than
 being resolved here.
@@ -182,12 +183,26 @@ being resolved here.
   index-files directory, the object store for the index's base, the metadata
   cache, the file format version and the index's file sizes, and none of these is
   in the UUID.
-- [#11](https://github.com/westonpace/lance-index-plugins/issues/11): `prefilter`'s `PreFilter` and `FilterLoader` are traits that **`lance`
-  implements** and indexes consume. `DatasetPreFilter` is one; at
-  `lance-format/lance@ca0bfd7` there are ten production impls in
-  `lance/src/{index,io/exec}`. They are referenced from 27 non-test files of
-  `lance`. That is the same collision with "`lance` never imports utils" that
-  `OrderableScalarValue` hit.
+- [#11](https://github.com/westonpace/lance-index-plugins/issues/11), answered by Weston on 2026-12-11: `prefilter`'s `PreFilter` and
+  `FilterLoader` are traits that **`lance` implements** and indexes consume.
+  At `lance-format/lance@ca0bfd7` there are ten production impls in
+  `lance/src/{index,io/exec}`, referenced from 27 non-test files of `lance`. That
+  is the same collision with "`lance` never imports utils" that
+  `OrderableScalarValue` hit. **It is resolved by sending neither the traits
+  nor their implementations to utils or core.** The prefilter is part of the
+  *vector index query interface*. Expect a `StandardVectorIndex` abstraction in
+  `lance-index-datafusion`. That abstraction defines the prefilter trait, which
+  lives in `lance-index-datafusion` with it. Today's implementations go there
+  too: nearly all of them sit in `io/exec`, which is query-engine code. This is
+  query-stage work, and the vector query traits may be the last part of that
+  stage to be designed. Weston did not single out `NoFilter` or
+  `sample_blocked_share`. They travel with the trait unless the query-stage
+  design says otherwise.
+
+  Moving `lance`'s `io/exec` impls out of `lance` is part of moving execution
+  behind plugin planners (see the staging decision above). It is not a new
+  edge from `lance` to `lance-index-datafusion`, and it is decided in that
+  design round, not here.
 
 **Order: scalar, then vector, then inverted.** The small scalar indexes prove the
 crate template on a surface where a mistake is cheap to correct. Vector comes
@@ -238,9 +253,9 @@ training stage will need it. `stage_until_first_batch` is built on
 label_list}` and `lance-geo`'s rtree, never by `lance`. Its tests reach into
 `scalar::{bitmap, label_list, registry, zonemap}`.
 
-`prefilter` is destined for `lance-index-utils` and moves in the query stage
-(see *What core keeps* above, including the collision with `lance`'s own
-implementations).
+`prefilter` is destined for `lance-index-datafusion`, behind the vector index
+query interface, and moves in the query stage (see #11 under *What core keeps*
+above).
 
 Extraction order then follows the dependency graph between indexes. Only
 `btree`, `ngram`, `zonemap`, `bloomfilter`, and `fm` depend on no sibling index.
